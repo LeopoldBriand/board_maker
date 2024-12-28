@@ -7,9 +7,13 @@
     "build": "vue-cli-service build"
   },
   "dependencies": {
-    "vue": "^3.2.13"
+    "@mdi/js": "^7.4.47",
+    "two.js": "^0.8.14",
+    "vue": "^3.2.13",
+    "vuetify": "^3.7.6"
   },
   "devDependencies": {
+    "@mdi/font": "^7.4.47",
     "@vue/cli-service": "~5.0.0"
   }
 }
