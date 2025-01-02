@@ -21,7 +21,7 @@
           <v-divider></v-divider>
           <v-toolbar>
             <v-spacer></v-spacer>
-            <v-btn icon @click="addItem">
+            <v-btn :disabled="!(!selectedItem || selectedItem.isRectangle)" icon @click="addItem">
               <v-icon icon="mdi-shape-rectangle-plus" />
             </v-btn>
             <v-btn icon :disabled="!selectedItem" @click="removeItem">
@@ -31,8 +31,6 @@
               <v-icon icon="mdi-box-cutter" />
               <v-menu activator="parent">
                 <v-list>
-                  <v-list-item title="Cut Horizontaly" @click="splitSelectedElementHorizontaly"></v-list-item>
-                  <v-list-item title="Cut Verticaly" @click="splitSelectedElementVerticaly"></v-list-item>
                   <v-list-item title="Cut Top-Right-Bottom-Left"
                     @click="splitSelectedElementTopRightBottomLeft"></v-list-item>
                   <v-list-item title="Cut Top-Left-Bottom-Right"
@@ -108,7 +106,7 @@ export default {
       items: [new Item(1, true), new Item(2, true)],
       woodTypes: Wood,
       boardParams: {
-        grid: false,
+        grid: true,
         fliph: false,
         fliphEvery: 2,
         flipv: false,
@@ -129,10 +127,10 @@ export default {
   methods: {
     render() {
       this.canvas.clear();
-      function drawFlexTree(canvas, tree, boardParams, parentWidth, parentHeight, parentX = 0, parentY = 0) {
+      function drawFlexTree(canvas, tree, boardParams, parentWidth, parentHeight, parentX = 0, parentY = 0, flexDirection= 'row') {
         // Create the rectangle
         const rect = canvas.makeRectangle(parentX + parentWidth / 2, parentY + parentHeight / 2, parentWidth, parentHeight);
-        rect.fill = tree.color || 'rgba(0, 150, 255, 0.5)'; // Default color
+        rect.fill = tree.getColor() || 'rgba(0, 150, 255, 0.5)'; // Default color
         if (!boardParams.grid) rect.stroke = null;
 
         // Position children if any
@@ -140,41 +138,129 @@ export default {
           let offsetX = 0, offsetY = 0;
 
           // Simulate `flex-direction: row` or `column` (default is row here)
-          const isRow = tree.flexDirection !== 'column';
-          const totalFlex = tree.children.reduce((sum, child) => sum + (child.flex || 1), 0);
-
+          const isRow = flexDirection !== 'column';
+          const totalFlex = tree.children.reduce((sum, child) => sum + (Number(child.size) || 1), 0);
+          debugger
           for (const child of tree.children) {
-            const childFlexRatio = (child.flex || 1) / totalFlex;
-
-            if (isRow) {
-              drawFlexTree(
-                canvas,
-                child,
-                boardParams,
-                parentWidth * childFlexRatio,
-                parentHeight,
-                parentX + offsetX,
-                parentY
-              );
-              offsetX += parentWidth * childFlexRatio;
+            const childFlexRatio = (child.size || 1) / totalFlex;
+            if (child.isRectangle) {
+              if (isRow) {
+                drawFlexTree(
+                  canvas,
+                  child,
+                  boardParams,
+                  parentWidth * childFlexRatio,
+                  parentHeight,
+                  parentX + offsetX,
+                  parentY,
+                  flexDirection = 'row' ? 'column' : 'row',
+                );
+                offsetX += parentWidth * childFlexRatio;
+              } else {
+                drawFlexTree(
+                  canvas,
+                  child,
+                  boardParams,
+                  parentWidth,
+                  parentHeight * childFlexRatio,
+                  parentX,
+                  parentY + offsetY,
+                  flexDirection = 'row' ? 'column' : 'row',
+                );
+                offsetY += parentHeight * childFlexRatio;
+              }
             } else {
-              drawFlexTree(
-                canvas,
-                child,
-                boardParams,
-                parentWidth,
-                parentHeight * childFlexRatio,
-                parentX,
-                parentY + offsetY
+              drawTriangleFromRectangleParent(
+                canvas, 
+                child, 
+                boardParams, 
+                getAbsoluteVertices(rect.vertices, rect.translation.x, rect.translation.y),
+                tree.triangleCutFlip
               );
-              offsetY += parentHeight * childFlexRatio;
             }
           }
         }
       }
+      function drawTriangleFromRectangleParent(canvas, tree, boardParams, vertices, flip) {
+        const triangleVertices = [];
+        if (flip) {
+          triangleVertices.push(vertices[3]);
+          triangleVertices.push(vertices[1]);
+          if (tree.triangleCutSide === 0) {
+            triangleVertices.push(vertices[0]);
+          } else {
+            triangleVertices.push(vertices[2]);
+          }
+        } else {
+          triangleVertices.push(vertices[0]);
+          triangleVertices.push(vertices[2]);
+          if (tree.triangleCutSide === 0) {
+            triangleVertices.push(vertices[3]);
+          } else {
+            triangleVertices.push(vertices[1]);
+          }
+        }
+        
+        const triangle = canvas.makePath(triangleVertices, true);
+        triangle.fill = tree.getColor() || 'rgba(0, 150, 255, 0.5)';
+        if (!boardParams.grid) triangle.stroke = null;
 
+        // Position children if any
+        if (tree.children && tree.children.length > 0) {
+          for (const child of tree.children) {
+            drawTriangleFromTriangleParent(canvas, child, boardParams, getAbsoluteVertices(triangle.vertices, triangle.translation.x, triangle.translation.y));
+          }
+        }
+      }
+      function drawTriangleFromTriangleParent(canvas, tree, boardParams, vertices) {
+        const triangleVertices = [];
+        const d0_1 = Math.hypot(vertices[0].x - vertices[1].x, vertices[0].y - vertices[1].y);
+        const d1_2 = Math.hypot(vertices[1].x - vertices[2].x, vertices[1].y - vertices[2].y);
+        const d2_0 = Math.hypot(vertices[2].x - vertices[0].x, vertices[2].y - vertices[0].y);
+        if (d0_1 > d1_2 && d0_1 > d2_0) {
+          triangleVertices.push(new Two.Vector((vertices[0].x + vertices[1].x) / 2, (vertices[0].y + vertices[1].y) / 2))
+          triangleVertices.push(vertices[2]);
+          if (tree.triangleCutSide === 0) {
+            triangleVertices.push(vertices[0]);
+          } else {
+            triangleVertices.push(vertices[1]);
+          }
+        } else if (d1_2 > d0_1 && d1_2 > d2_0) {
+          triangleVertices.push(new Two.Vector((vertices[1].x + vertices[2].x) / 2, (vertices[1].y + vertices[2].y) / 2))
+          triangleVertices.push(vertices[0]);
+          if (tree.triangleCutSide === 0) {
+            triangleVertices.push(vertices[1]);
+          } else {
+            triangleVertices.push(vertices[2]);
+          }
+        } else {
+          triangleVertices.push(new Two.Vector((vertices[2].x + vertices[0].x) / 2, (vertices[2].y + vertices[0].y) / 2))
+          triangleVertices.push(vertices[1]);
+          if (tree.triangleCutSide === 0) {
+            triangleVertices.push(vertices[2]);
+          } else {
+            triangleVertices.push(vertices[0]);
+          }
+        }
+        const triangle = canvas.makePath(triangleVertices, true);
+        triangle.fill = tree.getColor() || 'rgba(0, 150, 255, 0.5)';
+        if (!boardParams.grid) triangle.stroke = null;
+
+        // Position children if any
+        if (tree.children && tree.children.length > 0) {
+          for (const child of tree.children) {
+            drawTriangleFromTriangleParent(canvas, child, boardParams, vertices);
+          }
+        }
+      }
+      function getAbsoluteVertices(vertices, parentX, parentY) {
+        return vertices.map(vertex => new Two.Vector(vertex.x + parentX, vertex.y + parentY));
+      }
       // Draw the tree
-      drawFlexTree(this.canvas, this.calculateFlexTree(), this.boardParams, 600, 100);
+
+      const rootItem = new Item(0, true);
+      rootItem.children = this.items;
+      drawFlexTree(this.canvas, rootItem, this.boardParams, 600, 100);
       this.updatePreview();
       this.canvas.update();
     },
@@ -212,23 +298,6 @@ export default {
       }
 
       this.preview.update();
-    },
-    calculateFlexTree() {
-      const flexTreeRecursively = (item, flexDirection) => {
-        const children = item.children && item.children.length > 0
-          ? item.children.map(child => flexTreeRecursively(child, flexDirection == 'row' ? 'column' : 'row'))
-          : null;
-        return {
-          color: this.woodTypes[item.wood].color,
-          flexDirection: flexDirection,
-          flex: item.size,
-          children
-        };
-      };
-      return flexTreeRecursively({
-        wood: 'Aucun',
-        children: this.items
-      }, 'row');
     },
     getItemById(id) {
       const getItemByIdRecursively = (items) => {
@@ -282,20 +351,17 @@ export default {
       removeItemRecursively(this.items);
       this.render();
     },
-    splitSelectedElementVerticaly() {
-      console.log("splitV", this.selectedElement)
-    },
-    splitSelectedElementHorizontaly() {
-      console.log("splitH", this.selectedElement)
-    },
     splitSelectedElementTopRightBottomLeft() {
-      console.log("splitTRBL", this.selectedElement)
+      this.selectedItem.split(true);
+      this.render();
     },
     splitSelectedElementTopLeftBottomRight() {
-      console.log("splitTLBR", this.selectedElement)
+      this.selectedItem.split(false);
+      this.render();
     },
     splitTriangle() {
-      console.log("splitTriangle", this.selectedElement)
+      this.selectedItem.split(false);
+      this.render();
     }
   }
 };

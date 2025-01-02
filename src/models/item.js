@@ -6,7 +6,12 @@ export class Item {
         this.children = [];
         this.size = 1;
         this.group = false;
+        this.groupOfTriangle = false;
         this.wood = 'Aucun';
+        // Triangle informations
+        this.triangleCutSide = 0;
+        this.triangleCutFlip = false;
+
     }
     addChild(isRectangle) {
         this.children.push(new Item(`${this.id}_${this.children.length}`, isRectangle));
@@ -28,12 +33,18 @@ export class Item {
         this.wood = wood;
         this.title = `${this.id} - ${wood}`;
     }
-    split(type) {
+    split(flip) {
         this.group = true;
+        this.groupOfTriangle = true;
         this.wood = 'Aucun';
-        // TODO: Manage triangle from split type
-        this.children.push(new Item(`${this.id}_1`, true));
-        this.children.push(new Item(`${this.id}_2`, true));
+        this.children.push(new Item(`${this.id}_1`, false));
+        this.children.push(new Item(`${this.id}_2`, false));
+        this.triangleCutFlip = flip;
+        this.children[0].triangleCutSide = 0;
+        this.children[1].triangleCutSide = 1;
+    }
+    getColor() {
+        return Wood[this.wood].color;
     }
 }
 
