@@ -2,6 +2,10 @@
   <v-app>
     <v-app-bar :elevation="2">
       <v-app-bar-title>Application Bar</v-app-bar-title>
+      <v-spacer></v-spacer>
+      <v-btn icon @click="print" style="margin-right: 10px;">
+        <v-icon icon="mdi-printer" />
+      </v-btn>
     </v-app-bar>
     <v-main id="main">
       <div class="canvas-container">
@@ -69,7 +73,8 @@
                 @update:model-value="onWoodChange"></v-select>
             </v-col>
             <v-col cols="12" sm="6">
-              <v-text-field v-model="selectedItem.size" label="Size" outlined @update:model-value="render"></v-text-field>
+              <v-text-field v-model="selectedItem.size" label="Size" outlined
+                @update:model-value="render"></v-text-field>
             </v-col>
           </v-row>
           <v-row v-else>
@@ -78,12 +83,16 @@
                 <v-checkbox v-model="boardParams.grid" label="Grid" @update:model-value="render"></v-checkbox>
               </v-row>
               <v-row>
-                  <v-checkbox v-model="boardParams.fliph" label="Flip Horizontally" @update:model-value="render"></v-checkbox>
-                  <v-text-field v-model="boardParams.fliphEvery" label="Every" outlined @update:model-value="render"></v-text-field>
+                <v-checkbox v-model="boardParams.fliph" label="Flip Horizontally"
+                  @update:model-value="render"></v-checkbox>
+                <v-text-field v-model="boardParams.fliphEvery" label="Every" outlined
+                  @update:model-value="render"></v-text-field>
               </v-row>
               <v-row>
-                  <v-checkbox v-model="boardParams.flipv" label="Flip Vertically" @update:model-value="render"></v-checkbox>
-                  <v-text-field v-model="boardParams.flipvEvery" label="Every" outlined @update:model-value="render"></v-text-field>
+                <v-checkbox v-model="boardParams.flipv" label="Flip Vertically"
+                  @update:model-value="render"></v-checkbox>
+                <v-text-field v-model="boardParams.flipvEvery" label="Every" outlined
+                  @update:model-value="render"></v-text-field>
               </v-row>
             </v-col>
           </v-row>
@@ -95,7 +104,9 @@
 
 <script>
 import Two from "two.js";
+import html2canvas from "html2canvas";
 import { Item, Wood } from "./models/item";
+import { genPdfObject } from "./print";
 
 export default {
   name: "App",
@@ -127,7 +138,7 @@ export default {
   methods: {
     render() {
       this.canvas.clear();
-      function drawFlexTree(canvas, tree, boardParams, parentWidth, parentHeight, parentX = 0, parentY = 0, flexDirection= 'row') {
+      function drawFlexTree(canvas, tree, boardParams, parentWidth, parentHeight, parentX = 0, parentY = 0, flexDirection = 'row') {
         // Create the rectangle
         const rect = canvas.makeRectangle(parentX + parentWidth / 2, parentY + parentHeight / 2, parentWidth, parentHeight);
         rect.fill = tree.getColor() || 'rgba(0, 150, 255, 0.5)'; // Default color
@@ -140,7 +151,6 @@ export default {
           // Simulate `flex-direction: row` or `column` (default is row here)
           const isRow = flexDirection !== 'column';
           const totalFlex = tree.children.reduce((sum, child) => sum + (Number(child.size) || 1), 0);
-          debugger
           for (const child of tree.children) {
             const childFlexRatio = (child.size || 1) / totalFlex;
             if (child.isRectangle) {
@@ -171,9 +181,9 @@ export default {
               }
             } else {
               drawTriangleFromRectangleParent(
-                canvas, 
-                child, 
-                boardParams, 
+                canvas,
+                child,
+                boardParams,
                 getAbsoluteVertices(rect.vertices, rect.translation.x, rect.translation.y),
                 tree.triangleCutFlip
               );
@@ -200,7 +210,7 @@ export default {
             triangleVertices.push(vertices[1]);
           }
         }
-        
+
         const triangle = canvas.makePath(triangleVertices, true);
         triangle.fill = tree.getColor() || 'rgba(0, 150, 255, 0.5)';
         if (!boardParams.grid) triangle.stroke = null;
@@ -282,18 +292,18 @@ export default {
         let scaleX = 1;
         let scaleY = 1;
         // Flip horizontally
-        if (this.boardParams.fliph && i % this.boardParams.fliphEvery ) {
+        if (this.boardParams.fliph && i % this.boardParams.fliphEvery) {
           scaleX = -1;
           translationX += this.preview.width; // Adjust position
         }
         // Flip vertically
-        if (this.boardParams.flipv && i % this.boardParams.flipvEvery ) {
+        if (this.boardParams.flipv && i % this.boardParams.flipvEvery) {
           scaleY = -1;
-          translationY = this.preview.height - (i-1) * this.canvas.height;
+          translationY = this.preview.height - (i - 1) * this.canvas.height;
         }
         rowGroup.translation.x = translationX;
         rowGroup.translation.y = translationY;
-        rowGroup.scale = new Two.Vector(scaleX, scaleY); 
+        rowGroup.scale = new Two.Vector(scaleX, scaleY);
         this.preview.add(rowGroup); // Add the cloned object to the preview canvas
       }
 
@@ -362,6 +372,18 @@ export default {
     splitTriangle() {
       this.selectedItem.split(false);
       this.render();
+    },
+    print() {
+      const canvasElement = this.$refs.previewCanvas;
+      if (!canvasElement) {
+        console.error("Canvas not found!");
+        return;
+      }
+      html2canvas(canvasElement).then(async (canvas) => {
+        const imgData = canvas.toDataURL("image/png");
+        const pdf = await genPdfObject(imgData);
+        pdf.save("document_with_markdown_and_image.pdf");
+      });
     }
   }
 };
